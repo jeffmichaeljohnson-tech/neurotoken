@@ -56,7 +56,18 @@ try {
   let hwmTs = Date.now();  // default for new HWM entries
   let hwmOriginalTier = null;
   const intrinsicTierIndex = tierIndex;  // save before HWM boost
-  const hwmPath = join(tmpdir(), 'neurotoken-hwm.json');
+  const rawSession = process.env.NEUROTOKEN_SESSION || '';
+  const safeSession = rawSession.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+  const hwmName = safeSession ? `neurotoken-hwm-${safeSession}.json` : 'neurotoken-hwm.json';
+  const hwmPath = join(tmpdir(), hwmName);
+
+  const redactPreview = (input) => String(input)
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/AIza[0-9A-Za-z_-]{35}/g, '[REDACTED_GOOGLE_KEY]')
+    .replace(/gh[pousr]_[A-Za-z0-9_]{20,}/g, '[REDACTED_GH_TOKEN]')
+    .replace(/github_pat_[A-Za-z0-9_]{20,}/g, '[REDACTED_GH_PAT]')
+    .replace(/sk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]');
 
   const TERSE_FOLLOWUPS = /^(ok|okay|yes|yep|yeah|sure|go|do it|proceed|continue|go ahead|sounds good|lgtm|ship it|confirmed|approved|right|correct|exactly|perfect|fine|great|please|thanks|y|k)\b/i;
   const isTerseFollowup = text.length < 40 && TERSE_FOLLOWUPS.test(text);
@@ -92,7 +103,7 @@ try {
   writeFileSync(hwmPath, JSON.stringify({
     score: tierIndex,
     ts: intrinsicTierIndex >= tierIndex ? Date.now() : hwmTs,
-  }));
+  }), { mode: 0o600 });
 
   // Build recommendation + annotation string
   const recommendation = TIER_ORDER[tierIndex];
@@ -120,11 +131,11 @@ try {
   appendFileSync(join(tmpdir(), 'neurotoken-log.jsonl'), JSON.stringify({
     ts: new Date().toISOString(), mode,
     session: process.env.NEUROTOKEN_SESSION || '?',
-    prompt_preview: prompt.slice(0, 80),
+    prompt_preview: redactPreview(prompt).slice(0, 80),
     c, s, raw_c: rawComplexity, raw_s: rawStakes,
     tier: recommendation, mods, verb: verb.verb, hwm_applied: usedHwm,
     downgrade_ok: downgradeOk, ceiling: ceilingTier,
-  }) + '\n');
+  }) + '\n', { mode: 0o600 });
 
   // Shadow mode: log only, no output
   if (mode === 'shadow') process.exit(0);

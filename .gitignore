@@ -23,3 +23,12 @@ node_modules/
 
 # Claude Code artifacts (agent worktrees, etc.)
 .claude/
+
+# Keys, env variants, and local secrets
+*.pem
+*.key
+*.p8
+.env*
+!.env.example
+secrets/
+.claude/settings.local.json
