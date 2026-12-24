@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MUTATING_VERBS expanded**: reset, rotate, revoke, grant, enable, install, configure, ship, promote, publish, release, rollout, uninstall. Needed for modifier detection to fire on real developer prompts.
 - **HWM absolute expiry + fresh-task gate**: HWM (high-water mark) now expires after 10 minutes regardless of prompt type, and is only applied to terse conversational follow-ups (`ok`, `do it`, `yes`, `proceed`, `continue`, etc.). Fixes session-start pollution where stale HWM from a prior task would leak into a new task.
 - **ADR-001**: documents the floor→ceiling philosophy shift and design rationale.
-- **73 new tests**: `test-hwm-integration.mjs` (13), `test-extraction-patterns.mjs` (15), `test-ceiling-mode.mjs` (9), `test-safety-modifiers.mjs` (36 incl. 2 skipped for natural-language gaps).
+- **74 new tests**: `test-hwm-integration.mjs` (13), `test-extraction-patterns.mjs` (15), `test-ceiling-mode.mjs` (10), `test-safety-modifiers.mjs` (36 incl. 2 skipped for natural-language gaps).
 
 ### Fixed
 
