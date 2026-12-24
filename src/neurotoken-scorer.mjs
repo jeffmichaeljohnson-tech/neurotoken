@@ -2,7 +2,7 @@
 // neurotoken-scorer.mjs — Claude Code UserPromptSubmit hook
 // Scores prompts on complexity + stakes, recommends a model tier.
 
-import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { constants as fsConstants, readFileSync, existsSync, lstatSync, openSync, writeSync, closeSync, fchmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -61,13 +61,40 @@ try {
   const hwmName = safeSession ? `neurotoken-hwm-${safeSession}.json` : 'neurotoken-hwm.json';
   const hwmPath = join(tmpdir(), hwmName);
 
+  const safeWriteFile = (filePath, data, append = false) => {
+    try {
+      if (lstatSync(filePath).isSymbolicLink()) {
+        throw new Error('Refusing to follow symlink target');
+      }
+    } catch (e) {
+      if (e && e.code !== 'ENOENT') throw e;
+    }
+    const baseFlags = fsConstants.O_WRONLY | fsConstants.O_CREAT | (append ? fsConstants.O_APPEND : fsConstants.O_TRUNC) | (fsConstants.O_NOFOLLOW || 0);
+    const fd = openSync(filePath, baseFlags, 0o600);
+    try {
+      fchmodSync(fd, 0o600);
+      const buf = Buffer.from(data, 'utf8');
+      let offset = 0;
+      while (offset < buf.length) {
+        offset += writeSync(fd, buf, offset, buf.length - offset);
+      }
+    } finally {
+      closeSync(fd);
+    }
+  };
+
   const redactPreview = (input) => String(input)
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[REDACTED_PRIVATE_KEY]')
     .replace(/AIza[0-9A-Za-z_-]{35}/g, '[REDACTED_GOOGLE_KEY]')
     .replace(/gh[pousr]_[A-Za-z0-9_]{20,}/g, '[REDACTED_GH_TOKEN]')
     .replace(/github_pat_[A-Za-z0-9_]{20,}/g, '[REDACTED_GH_PAT]')
-    .replace(/sk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]')
-    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]');
+    .replace(/sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]')
+    .replace(/AKIA[0-9A-Z]{16}/g, '[REDACTED_AWS_KEY]')
+    .replace(/xox[baprs]-[A-Za-z0-9-]{10,}/g, '[REDACTED_SLACK_TOKEN]')
+    .replace(/eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[REDACTED_JWT]')
+    .replace(/https?:\/\/[^/\s:@]+:[^/\s@]+@/gi, 'https://[REDACTED_CREDENTIALS]@')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/\b(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/gi, '$1=[REDACTED]');
 
   const TERSE_FOLLOWUPS = /^(ok|okay|yes|yep|yeah|sure|go|do it|proceed|continue|go ahead|sounds good|lgtm|ship it|confirmed|approved|right|correct|exactly|perfect|fine|great|please|thanks|y|k)\b/i;
   const isTerseFollowup = text.length < 40 && TERSE_FOLLOWUPS.test(text);
@@ -100,10 +127,10 @@ try {
   if (override) tierIndex = clamp(tierIndex + override.shift);
 
   // Persist — only refresh timestamp if this prompt's own score is the new high
-  writeFileSync(hwmPath, JSON.stringify({
+  safeWriteFile(hwmPath, JSON.stringify({
     score: tierIndex,
     ts: intrinsicTierIndex >= tierIndex ? Date.now() : hwmTs,
-  }), { mode: 0o600 });
+  }), false);
 
   // Build recommendation + annotation string
   const recommendation = TIER_ORDER[tierIndex];
@@ -128,14 +155,14 @@ try {
   }
 
   // Log to JSONL (always, all modes)
-  appendFileSync(join(tmpdir(), 'neurotoken-log.jsonl'), JSON.stringify({
+  safeWriteFile(join(tmpdir(), 'neurotoken-log.jsonl'), JSON.stringify({
     ts: new Date().toISOString(), mode,
     session: process.env.NEUROTOKEN_SESSION || '?',
     prompt_preview: redactPreview(prompt).slice(0, 80),
     c, s, raw_c: rawComplexity, raw_s: rawStakes,
     tier: recommendation, mods, verb: verb.verb, hwm_applied: usedHwm,
     downgrade_ok: downgradeOk, ceiling: ceilingTier,
-  }) + '\n', { mode: 0o600 });
+  }) + '\n', true);
 
   // Shadow mode: log only, no output
   if (mode === 'shadow') process.exit(0);
