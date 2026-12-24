@@ -26,14 +26,16 @@ const TIER_ORDER = [
 
 function runScorer(prompt, opts = {}) {
   const isolatedTmp = opts.tmpDir || mkdtempSync(join(tmpdir(), 'neurotoken-test-'));
-  const hwmPath = join(isolatedTmp, 'neurotoken-hwm.json');
+  const session = opts.session || 'test';
+  const safeSession = session.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+  const hwmPath = join(isolatedTmp, `neurotoken-hwm-${safeSession}.json`);
   if (opts.hwm) writeFileSync(hwmPath, JSON.stringify(opts.hwm));
 
   const env = {
     ...process.env,
     TMPDIR: isolatedTmp,
     NEUROTOKEN_MODE: opts.mode || 'active',
-    NEUROTOKEN_SESSION: opts.session || 'test',
+    NEUROTOKEN_SESSION: session,
   };
 
   let stdout = '';
